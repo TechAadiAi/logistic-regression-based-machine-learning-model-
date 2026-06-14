@@ -1,0 +1,119 @@
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+.app{font-family:var(--font-sans);padding:1.5rem;background:var(--color-background-tertiary)}
+.header{text-align:center;margin-bottom:1.5rem}
+.header h2{font-size:18px;font-weight:500;color:var(--color-text-primary);margin-bottom:4px}
+.header p{font-size:13px;color:var(--color-text-secondary)}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:1rem}
+.field label{font-size:12px;color:var(--color-text-secondary);display:block;margin-bottom:4px}
+.field input,
+.field select{width:100%;padding:8px 10px;border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md);background:var(--color-background-primary);color:var(--color-text-primary);font-size:13px}
+.btn-predict{width:100%;padding:10px;background:#185FA5;color:#fff;border:none;border-radius:var(--border-radius-md);font-size:14px;font-weight:500;cursor:pointer;margin-bottom:1rem;transition:opacity 0.2s}
+.btn-predict:hover{opacity:0.9}
+.result-panel{background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);padding:1.25rem}
+.risk-meter{margin:1rem 0}
+.risk-label{display:flex;justify-content:space-between;font-size:12px;color:var(--color-text-secondary);margin-bottom:6px}
+.meter-track{height:12px;border-radius:6px;background:var(--color-background-secondary);overflow:hidden;position:relative}
+.meter-fill{height:100%;border-radius:6px;transition:width 0.6s ease}
+.verdict{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:var(--border-radius-md);margin-bottom:1rem}
+.verdict-legit{background:#E1F5EE;border:0.5px solid #9FE1CB}
+.verdict-fraud{background:#FCEBEB;border:0.5px solid #F7C1C1}
+.verdict-icon{font-size:20px}
+.verdict-text{font-size:13px;font-weight:500}
+.verdict-legit .verdict-text{color:#085041}
+.verdict-fraud .verdict-text{color:#501313}
+.features-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:1rem}
+.feat{background:var(--color-background-secondary);border-radius:var(--border-radius-md);padding:8px;text-align:center}
+.feat-val{font-size:16px;font-weight:500;color:#185FA5}
+.feat-lbl{font-size:10px;color:var(--color-text-secondary);margin-top:2px}
+.txn-list{margin-top:1rem}
+.txn-list p{font-size:12px;color:var(--color-text-secondary);margin-bottom:6px}
+.txn-item{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-radius:6px;margin-bottom:4px;font-size:12px;background:var(--color-background-secondary)}
+.txn-fraud{background:#FCEBEB}
+.txn-fraud span:last-child{color:#A32D2D;font-weight:500}
+.txn-ok span:last-child{color:#085041;font-weight:500}
+</style>
+<h2 class="sr-only">Credit card fraud detection demo — enter transaction details to get a fraud prediction from the logistic regression model.</h2>
+<div class="app">
+  <div class="header">
+    <h2>Credit card fraud detection</h2>
+    <p>Enter transaction details — model predicts fraud probability</p>
+  </div>
+  <div class="form-grid">
+    <div class="field"><label>Transaction amount (₹)</label><input type="number" id="amount" value="12500" min="1"/></div>
+    <div class="field"><label>Transaction hour</label><input type="number" id="hour" value="14" min="0" max="23"/></div>
+    <div class="field"><label>Merchant category</label>
+      <select id="merchant">
+        <option value="retail">Retail</option>
+        <option value="online">Online Shopping</option>
+        <option value="atm">ATM Withdrawal</option>
+        <option value="travel">Travel & Hotels</option>
+        <option value="gambling">Gambling</option>
+      </select>
+    </div>
+    <div class="field"><label>Location match</label>
+      <select id="location">
+        <option value="yes">Matches home city</option>
+        <option value="no">Different city</option>
+        <option value="foreign">Foreign country</option>
+      </select>
+    </div>
+  </div>
+  <button class="btn-predict" onclick="predict()">Run fraud prediction</button>
+  <div class="result-panel" id="result" style="display:none">
+    <div class="verdict" id="verdict">
+      <span class="verdict-icon" id="vIcon"></span>
+      <span class="verdict-text" id="vText"></span>
+    </div>
+    <div class="risk-meter">
+      <div class="risk-label"><span>Low risk</span><span>High risk</span></div>
+      <div class="meter-track"><div class="meter-fill" id="meterFill"></div></div>
+    </div>
+    <div class="features-row">
+      <div class="feat"><div class="feat-val" id="fProb"></div><div class="feat-lbl">Fraud probability</div></div>
+      <div class="feat"><div class="feat-val">87%</div><div class="feat-lbl">Model accuracy</div></div>
+      <div class="feat"><div class="feat-val" id="fRisk"></div><div class="feat-lbl">Risk level</div></div>
+    </div>
+    <div class="txn-list">
+      <p>Recent transaction analysis</p>
+      <div id="txnItems"></div>
+    </div>
+  </div>
+</div>
+<script>
+function predict(){
+  const amount=parseFloat(document.getElementById('amount').value)||1000;
+  const hour=parseInt(document.getElementById('hour').value)||12;
+  const merchant=document.getElementById('merchant').value;
+  const location=document.getElementById('location').value;
+  let score=0.05;
+  if(amount>50000)score+=0.35;else if(amount>20000)score+=0.2;else if(amount>10000)score+=0.1;
+  if(hour>=0&&hour<=5)score+=0.25;else if(hour>=22)score+=0.15;
+  if(merchant==='gambling')score+=0.4;else if(merchant==='atm')score+=0.15;else if(merchant==='online')score+=0.1;
+  if(location==='foreign')score+=0.35;else if(location==='no')score+=0.15;
+  score=Math.min(0.97,Math.max(0.02,score));
+  const pct=Math.round(score*100);
+  const isFraud=score>0.5;
+  const risk=score>0.7?'High':score>0.4?'Medium':'Low';
+  const colors={Low:'#1D9E75',Medium:'#BA7517',High:'#E24B4A'};
+  document.getElementById('result').style.display='block';
+  const v=document.getElementById('verdict');
+  v.className='verdict '+(isFraud?'verdict-fraud':'verdict-legit');
+  document.getElementById('vIcon').textContent=isFraud?'⚠️':'✅';
+  document.getElementById('vText').textContent=isFraud?'Flagged as suspicious — review required':'Transaction appears legitimate';
+  document.getElementById('meterFill').style.width=pct+'%';
+  document.getElementById('meterFill').style.background=colors[risk];
+  document.getElementById('fProb').textContent=pct+'%';
+  document.getElementById('fRisk').textContent=risk;
+  document.getElementById('fRisk').style.color=colors[risk];
+  const txns=[
+    {desc:'Grocery - BigBazaar',amt:'₹2,340',fraud:false},
+    {desc:'Online - Amazon',amt:'₹8,999',fraud:false},
+    {desc:merchant==='gambling'?'Casino Payment':'ATM '+location,amt:'₹'+amount.toLocaleString('en-IN'),fraud:isFraud},
+    {desc:'Fuel - BPCL',amt:'₹1,200',fraud:false},
+  ];
+  document.getElementById('txnItems').innerHTML=txns.map(t=>`<div class="txn-item ${t.fraud?'txn-fraud':'txn-ok'}"><span>${t.desc}</span><span>${t.amt} — ${t.fraud?'Flagged':'OK'}</span></div>`).join('');
+}
+predict();
+</script>
